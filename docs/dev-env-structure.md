@@ -10,44 +10,52 @@ Las tools de MCP se encuentran en el directorio `src/mcp`. Las tools son las sig
 
 ## Docker Compose
 
-El archivo `docker-compose.yaml` es el archivo de configuración para el ambiente de desarrollo.
-Este archivo define los servicios que se deben ejecutar para el ambiente de desarrollo.
+El archivo `docker-compose.yaml` define los servicios del ambiente de desarrollo, que
+corre sobre MiniStack (emulador de AWS).
 
-## Localstack
+## Infraestructura local (Terragrunt)
 
-El archivo `localstack/app/lib/app-stack.ts` es el archivo de configuración para el ambiente de desarrollo.
-Este archivo define los servicios que se deben ejecutar para el ambiente de desarrollo.
+El ambiente local usa la misma infraestructura como código que AWS; no hay una definición paralela.
 
-### Versiones de CDK en uso
+- `src/infra` (submódulo `titvo-security-scan-infra-aws`): infraestructura base. Tiene dos roots de
+  Terragrunt: `root.hcl` (AWS) y `ministack.hcl` (MiniStack). Las unidades eligen el root con la
+  variable `TG_ROOT_FILE` y el nombre del entorno con `TITVO_ENVIRONMENT`.
+- Cada lambda (`src/api/task/trigger`, `src/mcp/*`) tiene el mismo par `root.hcl` / `ministack.hcl`
+  y se despliega con `AWS_STAGE=local TG_ROOT_FILE=ministack.hcl terragrunt run --all apply`.
+- `docker/terragrunt`: imagen común con Terraform, Terragrunt y AWS CLI. El servicio `infra` aplica
+  `src/infra` y ejecuta el seed; los servicios de cada lambda esperan el parámetro SSM
+  `/tvo/security-scan/local/infra/ready` y luego compilan y despliegan con `turbowatch`.
+- `ministack/seed/setup.ts`: carga configuración, secretos y la API key de desarrollo. También
+  publica los parámetros SSM que en AWS se crean a mano o desde el stack Batch del agente.
 
-A partir del cierre del change `fix-fast-uri-advisories`, las versiones quedan pineadas así:
-
-- `aws-cdk-lib@2.261.0` en `localstack/app` y en los 5 subdirectorios `cdklocal/` (`src/api/task/trigger/cdklocal`, `src/mcp/git-commit-files/cdklocal`, `src/mcp/bitbucket-code-insights/cdklocal`, `src/mcp/issue-report/cdklocal`, `src/mcp/github-issue/cdklocal`).
-- `aws-cdk@2.1145.0` (CLI) en `devDependencies` de los mismos 6 paquetes.
-- Imagen Docker del servicio `cdk`: `aws-cdk@2.1145.0` global (pinedo via `ARG CDK_VERSION` en `docker/cdk/Dockerfile`).
-- `engines.node >= 20.0.0` lo satisfacen los Dockerfiles (`node:24-alpine3.21`) y CI (`node-version: "22"`).
+El stage local se llama `local` (identificador histórico usado por el código de las lambdas y
+del agente); los recursos quedan como `tvo-security-scan-<recurso>-local`. El state de
+Terraform vive en S3 dentro de MiniStack, por lo que se pierde junto con la infra al reiniciarlo.
 
 ### Llaves SSH de Git Commit Files
 
 `git-commit-files` usa los parámetros cifrados `github_ssh_private_key` y
-`bitbucket_ssh_private_key`. Para cargarlos en LocalStack sin guardar el material privado en el
-repositorio, define las llaves codificadas en base64 antes de levantar el servicio `cdk`:
+`bitbucket_ssh_private_key`. Para cargarlos en MiniStack sin guardar el material privado en el
+repositorio, agrega las llaves codificadas en base64 al `.env` de la raíz (ignorado por git):
 
 ```bash
-export GITHUB_SSH_PRIVATE_KEY_BASE64="$(base64 -w 0 ~/.ssh/titvo_github)"
-export BITBUCKET_SSH_PRIVATE_KEY_BASE64="$(base64 -w 0 ~/.ssh/titvo_bitbucket)"
-docker compose up cdk
+echo "GITHUB_SSH_PRIVATE_KEY_BASE64=$(base64 -w 0 ~/.ssh/titvo_github)" >> .env
+echo "BITBUCKET_SSH_PRIVATE_KEY_BASE64=$(base64 -w 0 ~/.ssh/titvo_bitbucket)" >> .env
+docker compose -f docker-compose.yaml up -d infra
 ```
+
+Docker Compose lee ese `.env` y pasa los valores al servicio `infra` por `environment`. El seed corre
+en cada arranque de `infra`, así que basta recrear ese servicio para cargar llaves nuevas.
 
 Las variables son opcionales para el bootstrap general, pero la correspondiente al proveedor es
 obligatoria para ejecutar un scan. Las llaves deben estar sin passphrase y sus públicas deben estar
 registradas como deploy keys de solo lectura en GitHub o Bitbucket.
 
-### Timeout de espera RAG en LocalStack
+### Timeout de espera RAG en el ambiente local
 
-`localstack/app/setup.ts` llama al seed condicional de `configuration-seed.ts`
+`ministack/seed/setup.ts` llama al seed condicional de `configuration-seed.ts`
 para insertar `rag_indexing_timeout_seconds` con string `"600"` en
-`tvo-parameter-configuration-local`, solo si la clave no existe. Repetir el
+`tvo-security-scan-parameter-local`, solo si la clave no existe. Repetir el
 bootstrap conserva valores personalizados; si la clave falta o está vacía, el
 agente usa el default compatible de 600 segundos. No requiere agregar una
 variable de entorno de timeout.
@@ -57,7 +65,7 @@ credenciales locales y región configuradas:
 
 ```bash
 aws --endpoint-url http://localhost:4566 dynamodb update-item \
-  --table-name tvo-parameter-configuration-local \
+  --table-name tvo-security-scan-parameter-local \
   --key '{"parameter_id":{"S":"rag_indexing_timeout_seconds"}}' \
   --update-expression 'SET #v = :v' \
   --expression-attribute-names '{"#v":"value"}' \
@@ -71,10 +79,10 @@ segundos; ver [guía operativa](rag-indexer.md#despliegue-y-ajuste).
 Pruebas reproducibles (crean y eliminan sus propias tablas temporales):
 
 ```bash
-docker compose up -d localstack
+docker compose -f docker-compose.yaml up -d ministack
 # Desde src/agent:
-TITVO_TEST_DYNAMODB_ENDPOINT=http://localhost:4566 uv run pytest tests/integration/test_rag_timeout_localstack.py -q --log-cli-level=INFO
-# Desde localstack/app (dependencias instaladas con npm ci):
+TITVO_TEST_DYNAMODB_ENDPOINT=http://localhost:4566 uv run pytest tests/integration/test_rag_timeout_ministack.py -q --log-cli-level=INFO
+# Desde ministack/seed (dependencias instaladas con npm ci):
 TITVO_TEST_DYNAMODB_ENDPOINT=http://localhost:4566 npm test
 ```
 
@@ -86,8 +94,7 @@ ejecutan las pruebas unitarias habituales.
 
 ## Agente AWS Lambda Node.js
 
-Las funciones lambda están programadas en Node.js versión 22.x y están construidas con Rspack. Cada función tiene su propio directorio `cdklocal` que contiene la infraestructura de CDKLocal.
-Además cuenta con un directorio `aws` que contiene la infraestructura de AWS.
+Las funciones lambda están programadas en Node.js versión 22.x y están construidas con Rspack. Cada función tiene un directorio `aws` con su infraestructura en Terragrunt, que se usa tanto en AWS (`root.hcl`) como en el ambiente local (`ministack.hcl`).
 En cada función lambda se usa NestJS con TypeScript.
 
 Debes seguir las siguientes reglas en el código de la función lambda:

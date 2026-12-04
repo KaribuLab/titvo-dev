@@ -2,27 +2,25 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { SecretsManagerClient, CreateSecretCommand, UpdateSecretCommand, DescribeSecretCommand } from '@aws-sdk/client-secrets-manager';
+import { SSMClient, GetParameterCommand, PutParameterCommand } from '@aws-sdk/client-ssm';
 import { randomBytes, createHash, createCipheriv, randomUUID } from 'crypto';
-import * as path from 'node:path';
-import * as fs from 'fs';
 import { seedRagIndexingTimeout } from './configuration-seed';
 
-const configurationTableName = 'tvo-parameter-configuration-local';
-const apiKeyTableName = 'tvo-api-key-local';
+const awsStage = process.env.AWS_STAGE ?? 'local'
+const awsEndpoint = process.env.AWS_ENDPOINT_URL ?? 'http://ministack:4566';
+// Parametros publicados por la infra (Terragrunt) y consumidos por lambdas y agente.
+const infraBasePath = `/tvo/security-scan/${awsStage}/infra`;
 const aesKey = process.env.AES_KEY ?? '12345678901234567890123456789012';
 const mcpServerURL = 'http://mcp-gateway:3000/mcp'
 const userId = 'tvo-user-local';
 const iaProvider = process.env.IA_PROVIDER as string
 const iaModel = process.env.IA_MODEL as string
 const iaAPIKey = process.env.IA_API_KEY as string
-const awsStage = process.env.AWS_STAGE ?? 'local'
-const ragIndexBucketName = `titvo-code-rag-${awsStage}`
 const embeddingProvider = process.env.EMBEDDING_PROVIDER ?? 'openai'
 const embeddingModel = process.env.EMBEDDING_MODEL ?? 'text-embedding-3-small'
 
-// Configurar cliente para Localstack
 const client = new DynamoDBClient({
-    endpoint: process.env.AWS_ENDPOINT_URL ?? 'http://localstack:4566', // Endpoint de Localstack
+    endpoint: awsEndpoint,
     region: process.env.AWS_DEFAULT_REGION ?? 'us-east-1',
 });
 
@@ -30,13 +28,38 @@ const client = new DynamoDBClient({
 const docClient = DynamoDBDocumentClient.from(client);
 
 const awsRegion = process.env.AWS_DEFAULT_REGION ?? 'us-east-1';
-const encryptionKeyName = '/tvo/security-scan/localstack/infra/encryption-key';
+const encryptionKeyName = `${infraBasePath}/encryption-key`;
 
 // Cliente de Secrets Manager
 const secretsClient = new SecretsManagerClient({
-    endpoint: process.env.AWS_ENDPOINT_URL ?? 'http://localstack:4566',
+    endpoint: awsEndpoint,
     region: awsRegion,
 });
+
+const ssmClient = new SSMClient({
+    endpoint: awsEndpoint,
+    region: awsRegion,
+});
+
+async function infraParameter(path: string): Promise<string> {
+    const result = await ssmClient.send(new GetParameterCommand({ Name: `${infraBasePath}/${path}` }));
+    if (result.Parameter?.Value === undefined) {
+        throw new Error(`Infra parameter not found: ${infraBasePath}/${path}`);
+    }
+    return result.Parameter.Value;
+}
+
+async function putInfraParameter(path: string, value: string): Promise<void> {
+    await ssmClient.send(new PutParameterCommand({
+        Name: `${infraBasePath}/${path}`,
+        Value: value,
+        Type: 'String',
+        Overwrite: true,
+    }));
+}
+
+let configurationTableName: string;
+let apiKeyTableName: string;
 
 async function setupEncryptionKey(): Promise<void> {
     // Convertir la clave AES a base64 para que sea compatible con el servicio Python
@@ -44,9 +67,10 @@ async function setupEncryptionKey(): Promise<void> {
 
     try {
         // Intentar describir el secreto para ver si existe
-        await secretsClient.send(new DescribeSecretCommand({
+        const existing = await secretsClient.send(new DescribeSecretCommand({
             SecretId: encryptionKeyName
         }));
+        encryptionKeyArn = existing.ARN as string;
         // Si existe, actualizarlo
         console.log('Updating encryption key in Secrets Manager');
         await secretsClient.send(new UpdateSecretCommand({
@@ -56,12 +80,24 @@ async function setupEncryptionKey(): Promise<void> {
     } catch (error) {
         // Si no existe, crearlo
         console.log('Creating encryption key in Secrets Manager');
-        await secretsClient.send(new CreateSecretCommand({
+        const created = await secretsClient.send(new CreateSecretCommand({
             Name: encryptionKeyName,
             SecretString: aesKeyBase64,
             Description: 'Encryption key for Titvo security scan'
         }));
+        encryptionKeyArn = created.ARN as string;
     }
+}
+
+let encryptionKeyArn: string;
+
+/** Publish the parameters that real AWS gets from manual setup or from the agent's Batch stack. */
+async function setupLocalInfraParameters(): Promise<void> {
+    await putInfraParameter('kms/encryption-key-name', encryptionKeyName);
+    await putInfraParameter('secret/manager/arn', encryptionKeyArn);
+    // El agente corre como contenedor Docker local: estos ARN solo satisfacen las politicas IAM.
+    await putInfraParameter('batch/agent/job_definition_arn', `arn:aws:batch:${awsRegion}:000000000000:job-definition/tvo-security-scan-batch-${awsStage}`);
+    await putInfraParameter('batch/agent/job_queue_arn', `arn:aws:batch:${awsRegion}:000000000000:job-queue/tvo-security-scan-job-queue-${awsStage}`);
 }
 
 
@@ -180,8 +216,12 @@ function privateKeyFromBase64(environmentVariable: string): string | undefined {
 
 (async () => {
     try {
+        configurationTableName = await infraParameter('dynamo/parameter-table-name');
+        apiKeyTableName = await infraParameter('dynamo/apikey-table-name');
+        const ragIndexBucketName = await infraParameter('s3/rag-index/bucket_name');
         // Configurar la clave de encriptación en Secrets Manager
         await setupEncryptionKey();
+        await setupLocalInfraParameters();
 
         const bitbucketApiToken = process.env.BITBUCKET_API_TOKEN as string
         console.log('Setting Bitbucket api token');
@@ -231,8 +271,8 @@ function privateKeyFromBase64(environmentVariable: string): string | undefined {
             await configurationPutItem('langfuse_secret_key', encrypt(langfuseSecretKey, aesKey));
             await configurationPutItem('langfuse_host', langfuseBaseURL);
         }
-        await configurationPutItem('security-scan-job-queue', 'tvo-security-scan-job-queue-local');
-        await configurationPutItem('security-scan-job-definition', 'tvo-security-scan-job-definition-local');
+        await configurationPutItem('security-scan-job-queue', `tvo-security-scan-job-queue-${awsStage}`);
+        await configurationPutItem('security-scan-job-definition', `tvo-security-scan-job-definition-${awsStage}`);
         console.log('Getting user api key');
         let apiKey = await getUserApiKey();
         if (apiKey === null) {

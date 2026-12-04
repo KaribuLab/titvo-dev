@@ -1,7 +1,7 @@
 schema: spec-driven
 
 context: |
-  Tech stack: Python, TypeScript, Node.js, AWS, Docker, LocalStack, Terraform, Terragrunt, CDKLocal, MCP, Langfuse.
+  Tech stack: Python, TypeScript, Node.js, AWS, Docker, MiniStack, Terraform, Terragrunt, CDKLocal, MCP, Langfuse.
   We use conventional commits
   Domain: cybersecurity
   This repository works like a monorepo, but with git submodules.

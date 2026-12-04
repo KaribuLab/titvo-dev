@@ -365,7 +365,7 @@ def execute_scan(
             bootstrap(s3, dynamodb)
             task_id = upload(s3, dynamodb, package(files, manifest), manifest, model)
         console.print(f"Tarea: {task_id}", markup=False)
-        compose_file = DEV_ROOT / "docker-compose.ministack.yaml"
+        compose_file = DEV_ROOT / "docker-compose.yaml"
         if not compose_file.exists():
             raise RuntimeError(
                 "Instala la CLI en modo editable desde titvo-dev/tools/cli"
@@ -374,7 +374,7 @@ def execute_scan(
             "docker",
             "compose",
             "-f",
-            str(DEV_ROOT / "docker-compose.ministack.yaml"),
+            str(DEV_ROOT / "docker-compose.yaml"),
             "run",
             "--rm",
             "--no-deps",

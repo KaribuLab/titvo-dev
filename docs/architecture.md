@@ -389,7 +389,7 @@ Los archivos están bajo `src/agent/src/code_analysis/` (prefijo omitido arriba 
 
 ## CLI fullscan con MiniStack
 
-El laboratorio aislado se define en `docker-compose.ministack.yaml` y el cliente
+El laboratorio aislado se define en `docker-compose.yaml` y el cliente
 vive en `tools/cli`. MiniStack implementa S3/DynamoDB; Docker ejecuta realmente el
 Agent. No se toma `Batch.SUCCEEDED` como evidencia de ejecución.
 

@@ -81,7 +81,7 @@ aws dynamodb get-item \
   --consistent-read
 ```
 
-Usar las credenciales/región del ambiente. En LocalStack, añadir
+Usar las credenciales/región del ambiente. En MiniStack, añadir
 `--endpoint-url http://localhost:4566`; el bootstrap crea `"600"` solo si falta,
 sin sobrescribir ajustes posteriores. El seed coincide con el default de
 compatibilidad del agente. Elegir el valor según la duración observada
@@ -253,7 +253,7 @@ aws dynamodb put-item \
   --item '{"parameter_id":{"S":"embedding_base_url"},"value":{"S":"https://embeddings.example.com/custom/v1"}}'
 ```
 
-Ejemplo LocalStack desde el host:
+Ejemplo MiniStack desde el host:
 
 ```bash
 aws --endpoint-url http://localhost:4566 dynamodb put-item \

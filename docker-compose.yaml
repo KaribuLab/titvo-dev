@@ -1,13 +1,66 @@
+name: titvo-cli-lab
+
+# Credenciales y stage del emulador. Van fijos: el .env puede traer AWS_* de la cuenta real
+# y no deben llegar a los contenedores que hablan con MiniStack.
+x-ministack-env: &ministack-env
+  AWS_ACCESS_KEY_ID: test
+  AWS_SECRET_ACCESS_KEY: test
+  AWS_REGION: us-east-1
+  AWS_DEFAULT_REGION: us-east-1
+  AWS_STAGE: local
+
 services:
-  cdk:
-    build: ./docker/cdk
-    env_file:
-      - .env.localstack
+  ministack:
+    image: ministackorg/ministack@sha256:0e51461e29524b884306810ce05c8a2e47f90f0c4dddc5a5f52166d2b56c7818
+    ports:
+      - "127.0.0.1:4566:4566"
     environment:
-      AWS_ENDPOINT_URL: http://${DOCKER_LOCALSTACK_IP:-10.5.0.5}:4566
-      AWS_ENDPOINT_URL_S3: http://${DOCKER_LOCALSTACK_IP:-10.5.0.5}:4566
+      # Host que MiniStack devuelve en sus URLs (colas SQS, etc.): debe resolver dentro de la red.
+      MINISTACK_HOST: ministack
+      # Red donde MiniStack lanza los contenedores de las lambdas de tipo imagen.
+      DOCKER_NETWORK: titvo-dev_local
+      # Endpoint que MiniStack inyecta a las lambdas (incluidas las que corren como contenedor).
+      AWS_ENDPOINT_URL: http://ministack:4566
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+  stackport:
+    image: davireis/stackport@sha256:05d1af71efaf697f73334a077d25b40435ba68652e1f0a3592a8f951b1f98b45
+    ports:
+      - "127.0.0.1:${STACKPORT_PORT:-8080}:8080"
+    environment:
+      - AWS_ENDPOINT_URL=http://ministack:4566
+      - AWS_REGION=us-east-1
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+    restart: unless-stopped
+    depends_on:
+      ministack:
+        condition: service_healthy
+  worker:
+    build:
+      context: ..
+      dockerfile: titvo-dev/docker/cli/Dockerfile
+    profiles: [scan]
+    environment:
+      AWS_ENDPOINT: http://ministack:4566
+      TITVO_AI_PROVIDER: ${TITVO_AI_PROVIDER:-openai}
+      TITVO_AI_MODEL: ${TITVO_AI_MODEL:-}
+      TITVO_AI_API_KEY: ${TITVO_AI_API_KEY:-}
+      TITVO_AI_BASE_URL: ${TITVO_AI_BASE_URL:-}
+      TITVO_PRICE_INPUT_PER_MILLION: ${TITVO_PRICE_INPUT_PER_MILLION:-}
+      TITVO_PRICE_CACHED_PER_MILLION: ${TITVO_PRICE_CACHED_PER_MILLION:-}
+      TITVO_PRICE_OUTPUT_PER_MILLION: ${TITVO_PRICE_OUTPUT_PER_MILLION:-}
+      TITVO_EXPERT_FILE_CAP_CHARS: ${TITVO_EXPERT_FILE_CAP_CHARS:-30000}
+      TITVO_EXPERT_BATCH_BUDGET_CHARS: ${TITVO_EXPERT_BATCH_BUDGET_CHARS:-200000}
+    depends_on: [ministack]
+  infra:
+    build: ./docker/terragrunt
+    entrypoint: /usr/local/lib/titvo/infra-entrypoint.sh
+    command: ["sleep", "infinity"]
+    environment:
+      <<: *ministack-env
+      TG_DOWNLOAD_DIR: /tg/cache/infra
       AES_KEY: ${AES_KEY:-12345678901234567890123456789012}
-      AWS_STAGE: ${AWS_STAGE:-local}
       BITBUCKET_API_TOKEN: ${BITBUCKET_API_TOKEN:-token_bitbucket}
       GITHUB_ACCESS_TOKEN: ${GITHUB_ACCESS_TOKEN:-token_github}
       GITHUB_SSH_PRIVATE_KEY_BASE64: ${GITHUB_SSH_PRIVATE_KEY_BASE64:-}
@@ -21,153 +74,125 @@ services:
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-8849756d-7227-43b1-a480-e5ada33d0622}
       LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-https://us.cloud.langfuse.com}
     volumes:
-      - ./localstack/app:/app
-      - ./prompts:/app/prompts
+      - ./src/infra:/infra
+      - ./ministack/seed:/seed
+      - terragrunt:/tg
     depends_on:
-      - localstack
-    networks:
-      - localstack
+      ministack:
+        condition: service_healthy
   mcp-gateway:
     image: node:22.20-bookworm
-    env_file:
-      - .env.localstack
     working_dir: /app
     user: 1000:1000
-    command: yarn start:dev-install
+    # npm (no yarn): package-lock.json es el lockfile vigente e instala las peer dependencies.
+    command: sh -c "npm ci && npm run start:dev"
     ports:
-      - "3000:3000"
+      - "${MCP_GATEWAY_PORT:-3000}:3000"
     environment:
+      <<: *ministack-env
       NODE_ENV: development
       CLOUD_PROVIDER: aws
-      AWS_ENDPOINT_URL: http://${DOCKER_LOCALSTACK_IP:-10.5.0.5}:4566
-      AWS_ENDPOINT_URL_S3: http://${DOCKER_LOCALSTACK_IP:-10.5.0.5}:4566
-      AWS_REGION: ${AWS_REGION:-us-east-1}
-      AWS_QUEUE_URL: http://sqs.us-east-1.localhost.localstack.cloud:4566/000000000000/tvo-mcp-gateway-output-local
-      AWS_EVENTBUS_NAME: ${AWS_EVENTBUS_NAME:-tvo-event-bus-local}
-      AWS_DYNAMODB_TABLE_NAME: ${AWS_DYNAMODB_TABLE_NAME:-tvo-mcp-jobs-local}
-      AWS_S3_BUCKET_NAME: ${AWS_S3_BUCKET_NAME:-tvo-mcp-git-commit-files-input-local}
+      AWS_ENDPOINT_URL: http://ministack:4566
+      AWS_ENDPOINT_URL_S3: http://ministack:4566
+      AWS_QUEUE_URL: http://ministack:4566/000000000000/tvo-security-scan-mcp-gateway-output-local
+      AWS_EVENTBUS_NAME: tvo-security-scan-ia-eventbus-local
+      AWS_DYNAMODB_TABLE_NAME: tvo-security-scan-mcp-jobs-local
+      AWS_S3_BUCKET_NAME: tvo-security-scan-git-commit-files-local
     volumes:
       - ./src/mcp/gateway:/app
-    depends_on:
-      - localstack
-    networks:
-      - localstack
-    extra_hosts:
-      - "sqs.us-east-1.localhost.localstack.cloud:${DOCKER_LOCALSTACK_IP:-10.5.0.5}"
+    depends_on: [infra]
   git-commit-files:
-    build: ./docker/lambda/node
-    env_file:
-      - .env.localstack
+    build: ./docker/terragrunt
+    entrypoint: /usr/local/lib/titvo/lambda-entrypoint.sh
+    command: ["npm", "run", "dev"]
     environment:
-      AWS_ENDPOINT_URL: http://${DOCKER_LOCALSTACK_IP:-10.5.0.5}:4566
-      AWS_ENDPOINT_URL_S3: http://${DOCKER_LOCALSTACK_IP:-10.5.0.5}:4566
-      CDK_STACK_NAME: McpGitCommitFilesStack
+      <<: *ministack-env
+      TG_DOWNLOAD_DIR: /tg/cache/git-commit-files
+      TITVO_FUNCTION_NAME: tvo-mcp-git-commit-files-lambda-local
+      IMAGE_TAG: local
+    # Construye la imagen de la lambda con el Docker del host.
+    group_add:
+      - "${DOCKER_GID:-962}"
     volumes:
       - ./src/mcp/git-commit-files:/home/node/app
-    depends_on:
-      - localstack
-    networks:
-      - localstack
+      - terragrunt:/tg
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on: [infra]
   bitbucket-code-insights:
-    build: ./docker/lambda/node
-    env_file:
-      - .env.localstack
+    build: ./docker/terragrunt
+    entrypoint: /usr/local/lib/titvo/lambda-entrypoint.sh
+    command: ["npm", "run", "dev"]
     environment:
-      AWS_ENDPOINT_URL: http://${DOCKER_LOCALSTACK_IP:-10.5.0.5}:4566
-      AWS_ENDPOINT_URL_S3: http://${DOCKER_LOCALSTACK_IP:-10.5.0.5}:4566
-      CDK_STACK_NAME: McpBitbucketCodeInsightsStack
+      <<: *ministack-env
+      TG_DOWNLOAD_DIR: /tg/cache/bitbucket-code-insights
+      TITVO_FUNCTION_NAME: tvo-mcp-bitbucket-code-insights-lambda-local
     volumes:
       - ./src/mcp/bitbucket-code-insights:/home/node/app
-    depends_on:
-      - localstack
-    networks:
-      - localstack
+      - terragrunt:/tg
+    depends_on: [infra]
   github-issue:
-    build: ./docker/lambda/node
-    env_file:
-      - .env.localstack
+    build: ./docker/terragrunt
+    entrypoint: /usr/local/lib/titvo/lambda-entrypoint.sh
+    command: ["npm", "run", "dev"]
     environment:
-      AWS_ENDPOINT_URL: http://${DOCKER_LOCALSTACK_IP:-10.5.0.5}:4566
-      AWS_ENDPOINT_URL_S3: http://${DOCKER_LOCALSTACK_IP:-10.5.0.5}:4566
-      CDK_STACK_NAME: McpGithubIssueStack
+      <<: *ministack-env
+      TG_DOWNLOAD_DIR: /tg/cache/github-issue
+      TITVO_FUNCTION_NAME: tvo-mcp-github-issue-lambda-local
     volumes:
       - ./src/mcp/github-issue:/home/node/app
-    depends_on:
-      - localstack
-    networks:
-      - localstack
+      - terragrunt:/tg
+    depends_on: [infra]
   issue-report:
-    build: ./docker/lambda/node
-    env_file:
-      - .env.localstack
+    build: ./docker/terragrunt
+    entrypoint: /usr/local/lib/titvo/lambda-entrypoint.sh
+    command: ["npm", "run", "dev"]
     environment:
-      AWS_ENDPOINT_URL: http://${DOCKER_LOCALSTACK_IP:-10.5.0.5}:4566
-      AWS_ENDPOINT_URL_S3: http://${DOCKER_LOCALSTACK_IP:-10.5.0.5}:4566
-      CDK_STACK_NAME: McpIssueReportStack
+      <<: *ministack-env
+      TG_DOWNLOAD_DIR: /tg/cache/issue-report
+      TITVO_FUNCTION_NAME: tvo-mcp-issue-report-lambda-local
     volumes:
       - ./src/mcp/issue-report:/home/node/app
-    depends_on:
-      - localstack
-    networks:
-      - localstack
+      - terragrunt:/tg
+    depends_on: [infra]
   agent:
     build: ./docker/batch
+    environment:
+      AWS_ENDPOINT_URL: http://ministack:4566
     volumes:
       - ./src/agent:/app
       - /var/run/docker.sock:/var/run/docker.sock
-    depends_on:
-      - localstack
-    networks:
-      - localstack
+    depends_on: [ministack]
   rag-indexer:
     build: ./docker/batch
     environment:
       PORT: 3002
+      AWS_ENDPOINT_URL: http://ministack:4566
     command: ["docker", "build", "-t", "titvo/rag-indexer", "."]
     ports:
       - "3002:3002"
     volumes:
       - ./src/rag-indexer:/app
       - /var/run/docker.sock:/var/run/docker.sock
-    depends_on:
-      - localstack
-    networks:
-      - localstack
+    depends_on: [ministack]
   trigger:
-    build:
-      context: ./docker/lambda/node
-    env_file:
-      - .env.localstack
+    build: ./docker/terragrunt
+    entrypoint: /usr/local/lib/titvo/lambda-entrypoint.sh
+    command: ["npm", "run", "dev"]
     environment:
-      AWS_ENDPOINT_URL: http://${DOCKER_LOCALSTACK_IP:-10.5.0.5}:4566
-      AWS_ENDPOINT_URL_S3: http://${DOCKER_LOCALSTACK_IP:-10.5.0.5}:4566
-      CDK_STACK_NAME: ApiTaskTriggerStack
+      <<: *ministack-env
+      TG_DOWNLOAD_DIR: /tg/cache/trigger
+      TITVO_FUNCTION_NAME: tvo-task-trigger-lambda-local
+      # La lambda reenvia al agente los nombres de estas funciones.
+      TITVO_WAIT_FOR_PARAMETERS: lambda/github-issue-name lambda/bitbucket-code-insights-name lambda/issue-report-name
     volumes:
       - ./src/api/task/trigger:/home/node/app
-    depends_on:
-      - localstack
-    networks:
-      - localstack
-  localstack:
-    image: localstack/localstack:4.8.1
-    ports:
-      - 4566:4566
-      - 4510-4559:4510-4559
-    volumes:
-      - localstack:/var/lib/localstack
-      - /var/run/docker.sock:/var/run/docker.sock
-    environment:
-      ACTIVATE_PRO: "0"
-    networks:
-      localstack:
-        ipv4_address: ${DOCKER_LOCALSTACK_IP:-10.5.0.5}
+      - terragrunt:/tg
+    depends_on: [infra]
 volumes:
-  localstack:
+  # Cache de Terragrunt y de providers de Terraform compartido entre servicios.
+  terragrunt:
 
+# trigger y agent (submódulos) lanzan los contenedores batch en esta red por nombre fijo.
 networks:
-  localstack:
-    driver: bridge
-    ipam:
-      config:
-        - subnet: ${DOCKER_NETWORK_SUBNET:-10.5.0.0/16}
-          gateway: ${DOCKER_NETWORK_GATEWAY:-10.5.0.1}
+  default:
+    name: titvo-dev_local

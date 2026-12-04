@@ -1,7 +1,7 @@
 ## Descripción general
 
 Este repositorio contiene el ambiente de desarrollo para el proyecto Titvo.
-Cada uno de los repositorios son componentes desplegables en AWS, el cual es simulado con Localstack.
+Cada uno de los repositorios son componentes desplegables en AWS, el cual es simulado con MiniStack.
 Los subproyectos son submodulos de git.
 
 - [Estructura ambiente desarrollo](./docs/dev-env-structure.md)

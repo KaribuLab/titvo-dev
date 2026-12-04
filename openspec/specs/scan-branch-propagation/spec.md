@@ -47,6 +47,6 @@ El trigger SHALL incluir `TITVO_BRANCH` en las variables de entorno del job batc
 - **WHEN** se lanza el job batch del agente
 - **THEN** la variable de entorno `TITVO_BRANCH` contiene el valor de la rama del scan
 
-#### Scenario: Variables de entorno en localstack incluyen TITVO_BRANCH
-- **WHEN** se lanza el job batch en entorno localstack
+#### Scenario: Variables de entorno en local incluyen TITVO_BRANCH
+- **WHEN** se lanza el job batch en entorno local
 - **THEN** el array de environment variables enviado al batch-runner incluye `TITVO_BRANCH`

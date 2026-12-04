@@ -14,7 +14,7 @@ invocación solo devuelve `jobId` y `pollToolName`. Sin llamar repetidamente a
 
 `src/agent/src/code_analysis/infra/adapters/langgraph/nodes/mcp_retrieval_node.py`.
 
-Si tras desplegar sigue fallando, revisar logs de `mcp-gateway`, colas/lambdas en LocalStack y constantes de timeout en el nodo.
+Si tras desplegar sigue fallando, revisar logs de `mcp-gateway`, colas/lambdas en MiniStack y constantes de timeout en el nodo.
 
 ### "No files retrieved from MCP"
 

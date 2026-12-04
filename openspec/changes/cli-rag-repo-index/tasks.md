@@ -27,10 +27,10 @@
 
 ## 5. Integración
 
-- [x] 5.1 Flujo local/LocalStack: CLI sube dual → agent → job indexer → `cli/latest/` → análisis con focus + RAG fondo; verificar que no hay `ls-remote` en logs del job CLI
-  - Cubierto por unit tests: `test_cli_snapshot_repository_adapter` (métodos Git levantan; sin `ls-remote`), `test_main_cli_uses_cli_provider_and_execute_cli` (`create_repository_provider` no se llama). E2E completo con LocalStack (CLI dual upload → agent → Batch → `cli/latest/` → análisis) queda como follow-up manual.
+- [x] 5.1 Flujo local/MiniStack: CLI sube dual → agent → job indexer → `cli/latest/` → análisis con focus + RAG fondo; verificar que no hay `ls-remote` en logs del job CLI
+  - Cubierto por unit tests: `test_cli_snapshot_repository_adapter` (métodos Git levantan; sin `ls-remote`), `test_main_cli_uses_cli_provider_and_execute_cli` (`create_repository_provider` no se llama). E2E completo con MiniStack (CLI dual upload → agent → Batch → `cli/latest/` → análisis) queda como follow-up manual.
 - [x] 5.2 Segundo scan mismo repo sin cambios de hash: verificar que no regenera embeddings (skip) y el análisis sigue OK
-  - Cubierto por `test_identical_inventory_is_noop` y `test_execute_cli_noop_when_inventory_identical` (mismo inventory → 0 chunks, sin `get_files_for_paths` ni upload). E2E segundo scan en LocalStack: follow-up manual.
+  - Cubierto por `test_identical_inventory_is_noop` y `test_execute_cli_noop_when_inventory_identical` (mismo inventory → 0 chunks, sin `get_files_for_paths` ni upload). E2E segundo scan en MiniStack: follow-up manual.
 
 ## 6. Documentation
 
@@ -41,4 +41,4 @@
 
 - Archive el change tras review/implementación (`openspec archive`).
 - ~~Resolver en implementación: TTL/wait del lock CLI (Open Question del design).~~ Resuelto: wait 300s + TTL `TITVO_LOCK_TTL_MINUTES` (documentado en design y `docs/rag-indexer.md`).
-- E2E LocalStack completo (5.1/5.2 end-to-end) queda como follow-up manual.
+- E2E MiniStack completo (5.1/5.2 end-to-end) queda como follow-up manual.

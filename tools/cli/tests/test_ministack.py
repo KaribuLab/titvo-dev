@@ -14,7 +14,7 @@ pytestmark = pytest.mark.skipif(
     os.getenv("TITVO_MINISTACK_TESTS") != "1",
     reason="Requires MiniStack and built Docker worker",
 )
-COMPOSE = Path(__file__).resolve().parents[3] / "docker-compose.ministack.yaml"
+COMPOSE = Path(__file__).resolve().parents[3] / "docker-compose.yaml"
 
 
 def execute(task_id):

@@ -7,7 +7,7 @@ description:
 
 This skill is used to interact with docker compose containers.:
 
-- logs-lambda: Like a tail command for Cloudwatch in localstack. This shell get the Cloudwatch log name using cdk local.
+- logs-lambda: Like a tail command for Cloudwatch in local. This shell get the Cloudwatch log name using cdk local.
 - api-gateway-url: Get the API Gateway URL from cdk local.
 - get-api-key: Get the API Key of Titvo needed for local execution.
 

@@ -30,13 +30,13 @@ No es necesario inicializar los submódulos de titvo-dev para este laboratorio.
 ```bash
 python3 -m venv .venv-cli
 .venv-cli/bin/pip install -e tools/cli
-docker compose -f docker-compose.ministack.yaml up -d ministack
-docker compose -f docker-compose.ministack.yaml build worker
+docker compose -f docker-compose.yaml up -d ministack
+docker compose -f docker-compose.yaml build worker
 .venv-cli/bin/titvo
 ```
 
 MiniStack usa el puerto local 4566. Si otro stack lo ocupa, no levantar ambos
-simultáneamente. No se modifica el compose original de LocalStack. MiniStack
+simultáneamente. No se modifica el compose original de MiniStack. MiniStack
 está fijado por digest y el Agent utiliza su uv.lock. Los datos permanecen en el
 contenedor MiniStack hasta eliminarlo; descargar los reportes antes de `down`.
 
@@ -194,7 +194,7 @@ concretos de rechazo quedan en `coverage.experts.*.batch_diagnostics`; errores
 sin resolver mantienen cobertura incompleta. El resultado previo no se altera.
 No existe todavía reanudación de tareas anteriores; iniciar otro scan vuelve a
 analizar la selección. Tras cambios del Agent reconstruye el worker con
-`docker compose -f docker-compose.ministack.yaml build worker`.
+`docker compose -f docker-compose.yaml build worker`.
 
 ## Probar CLI y dashboard juntos
 
@@ -207,7 +207,7 @@ El modo normal del frontend sigue apuntando al BFF `localhost:3001`.
 Desde `titvo-dev`:
 
 ```sh
-docker compose -f docker-compose.ministack.yaml up -d ministack
+docker compose -f docker-compose.yaml up -d ministack
 # Instalar una vez las dependencias del frontend:
 npm --prefix ../titvo-admin-web ci
 .venv-cli/bin/titvo dashboard

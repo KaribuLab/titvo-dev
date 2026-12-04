@@ -1,11 +1,11 @@
 ---
 name: awslocal
-description: Wrapper for AWS CLI v2 to interact with LocalStack
+description: Wrapper for AWS CLI v2 to interact with MiniStack
 ---
 
 # awslocal
 
-This skill is used to interact with LocalStack using the AWS CLI v2.
+This skill is used to interact with MiniStack using the AWS CLI v2.
 
 This wrapper load this environment variables:
 - AWS_ACCESS_KEY_ID
@@ -22,7 +22,7 @@ awslocal s3 ls
 
 ## When to use
 
-This skill should be used when you need to interact with LocalStack using the AWS CLI v2.
+This skill should be used when you need to interact with MiniStack using the AWS CLI v2.
 
 ## Instructions
 

@@ -38,7 +38,7 @@ app.post('/run-batch', async (req, res) => {
     containerEnviromentVariables.push('AWS_DEFAULT_REGION=us-east-1')
     containerEnviromentVariables.push('AWS_ACCESS_KEY_ID=test')
     containerEnviromentVariables.push('AWS_SECRET_ACCESS_KEY=test')
-    containerEnviromentVariables.push('AWS_ENDPOINT_URL=http://localstack:4566')
+    containerEnviromentVariables.push(`AWS_ENDPOINT_URL=${process.env.AWS_ENDPOINT_URL ?? 'http://ministack:4566'}`)
     const newContainer = await docker.createContainer({
         Image: imageName,
         Env: containerEnviromentVariables,

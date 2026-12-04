@@ -1,0 +1,21 @@
+{
+  "name": "titvo-ministack-seed",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Seeds local configuration, secrets and a development API key into MiniStack",
+  "scripts": {
+    "seed": "ts-node setup.ts",
+    "test": "node --require ts-node/register --test tests/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "22.7.9",
+    "ts-node": "^10.9.2",
+    "typescript": "~5.6.3"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.914.0",
+    "@aws-sdk/client-secrets-manager": "^3.1029.0",
+    "@aws-sdk/client-ssm": "^3.914.0",
+    "@aws-sdk/lib-dynamodb": "^3.914.0"
+  }
+}
