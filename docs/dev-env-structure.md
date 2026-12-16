@@ -20,7 +20,7 @@ El ambiente local usa la misma infraestructura como código que AWS; no hay una 
 - `src/infra` (submódulo `titvo-security-scan-infra-aws`): infraestructura base. Tiene dos roots de
   Terragrunt: `root.hcl` (AWS) y `ministack.hcl` (MiniStack). Las unidades eligen el root con la
   variable `TG_ROOT_FILE` y el nombre del entorno con `TITVO_ENVIRONMENT`.
-- Cada lambda (`src/api/task/trigger`, `src/mcp/*`) tiene el mismo par `root.hcl` / `ministack.hcl`
+- Cada lambda (`src/api/task/trigger`, `src/api/task/status`, `src/mcp/*`) tiene el mismo par `root.hcl` / `ministack.hcl`
   y se despliega con `AWS_STAGE=local TG_ROOT_FILE=ministack.hcl terragrunt run --all apply`.
 - `docker/terragrunt`: imagen común con Terraform, Terragrunt y AWS CLI. El servicio `infra` aplica
   `src/infra` y ejecuta el seed; los servicios de cada lambda esperan el parámetro SSM

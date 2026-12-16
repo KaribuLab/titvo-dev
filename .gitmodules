@@ -25,3 +25,6 @@
 [submodule "src/infra"]
 	path = src/infra
 	url = git@github.com:KaribuLab/titvo-security-scan-infra-aws.git
+[submodule "src/api/task/status"]
+	path = src/api/task/status
+	url = git@github.com:KaribuLab/titvo-task-status-aws.git

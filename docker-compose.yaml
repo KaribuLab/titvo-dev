@@ -188,6 +188,18 @@ services:
       - ./src/api/task/trigger:/home/node/app
       - terragrunt:/tg
     depends_on: [infra]
+  status:
+    build: ./docker/terragrunt
+    entrypoint: /usr/local/lib/titvo/lambda-entrypoint.sh
+    command: ["npm", "run", "dev"]
+    environment:
+      <<: *ministack-env
+      TG_DOWNLOAD_DIR: /tg/cache/status
+      TITVO_FUNCTION_NAME: tvo-task-status-lambda-local
+    volumes:
+      - ./src/api/task/status:/home/node/app
+      - terragrunt:/tg
+    depends_on: [infra]
 volumes:
   # Cache de Terragrunt y de providers de Terraform compartido entre servicios.
   terragrunt:

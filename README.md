@@ -23,6 +23,16 @@ Docker Compose lo lee y pasa cada valor al contenedor por `environment`. Ahí va
 de despliegue en base64, proveedor de IA y, si hace falta, `MCP_GATEWAY_PORT` / `STACKPORT_PORT`
 (puertos 3000 u 8080 ocupados) y `DOCKER_GID` (`stat -c %g /var/run/docker.sock`, por defecto 962).
 
+Los submódulos se inicializan **sin** `--recursive`:
+
+```bash
+git submodule update --init
+```
+
+Las lambdas de `src/api/task/*` traen submódulos anidados (`auth/shared`, `lib/aws/shared`,
+`trigger/*`) que deben quedar vacíos: si se inicializan, el bundle mezcla varias copias de
+`@titvo/shared` y la inyección de dependencias de NestJS falla al arrancar la lambda.
+
 Los comandos de este documento asumen `alias dc='docker compose -f docker-compose.yaml'`.
 
 ### Get API Key
@@ -56,7 +66,7 @@ Las lambdas que se exponen a través de API Gateway son:
 - trigger
 - auth (pendiente de implementar)
 - setup (pendiente de implementar)
-- status (pendiente de implementar)
+- status (`POST /scan-status`, submódulo `src/api/task/status`)
 
 ## API Gateway
 
